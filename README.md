@@ -6,7 +6,8 @@ GRAB-family genome-wide association tests as a Nextflow pipeline, following the 
 | Analysis | `--analysis` | What it does |
 |---|---|---|
 | **WtCoxG** | `wtcoxg` | Weighted Cox regression for time-to-event GWAS with case ascertainment. Relatedness via a sparse GRM; external allele frequencies (e.g. gnomAD) increase power when they match the cohort. [Li, Ma, Xu et al., *Nat Comput Sci* 2025](https://www.nature.com/articles/s43588-025-00864-z); software: [GRAB](https://cran.r-project.org/package=GRAB). |
-| SPAGRM, SPACox | planned | |
+| **SPAGRM** | `spagrm` | Null model without random effects (here a Cox model → martingale residuals); relatedness enters the marker test through the sparse GRM and pairwise IBD probabilities (`--pairwise_ibd`, or computed from `--grm_plink_prefix`); saddlepoint approximation for p-values. No case ascertainment weighting, no reference allele frequencies. Output: `<cohort_name>.spagrm.sumstats.tsv.gz`. |
+| SPACox | planned | |
 
 ## Inputs
 

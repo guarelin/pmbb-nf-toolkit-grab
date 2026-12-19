@@ -12,10 +12,11 @@
       "properties": {
         "analysis": {
           "type": "string",
-          "description": "GRAB method. wtcoxg = weighted Cox regression for time-to-event GWAS (WtCoxG).",
+          "description": "GRAB method. wtcoxg = weighted Cox regression for ascertained time-to-event GWAS (WtCoxG); spagrm = Cox residuals tested with relatedness from the sparse GRM and pairwise IBD (SPAGRM).",
           "default": "wtcoxg",
           "enum": [
-            "wtcoxg"
+            "wtcoxg",
+            "spagrm"
           ]
         }
       }
@@ -133,6 +134,11 @@
           "type": "number",
           "description": "Kinship below this is set to 0 in the sparse GRM.",
           "default": 0.05
+        },
+        "pairwise_ibd": {
+          "type": "string",
+          "format": "file-path",
+          "description": "spagrm: GRAB pairwise IBD file for the related pairs of the sparse GRM. If not given, computed from grm_plink_prefix (GRAB getPairwiseIBD)."
         }
       }
     },

@@ -30,6 +30,26 @@ nextflow_pipeline {
         }
     }
 
+    test("core: spagrm on GRAB's example data") {
+        tag "core"
+        config "./test_profile.config"
+        when { params { outdir = "$outputDir"; analysis = 'spagrm' } }
+        then {
+            assert workflow.success
+            def m = new groovy.json.JsonSlurper().parse(file("$outputDir/manifest.json"))
+            assert m.outputs.any { it.format == 'gwas-ssf' && it.path.contains('spagrm') }
+            def ss = path("$outputDir/ALL/Sumstats/ALL.spagrm.sumstats.tsv.gz").linesGzip
+            def header = ss[0].split('\t') as List
+            assert header.take(10) == ['chromosome', 'base_pair_location', 'effect_allele', 'other_allele', 'beta',
+                                       'standard_error', 'effect_allele_frequency', 'p_value', 'variant_id', 'n']
+            def rows = ss.drop(1).collect { it.split('\t') as List }
+            assert rows.size() > 100 : "only ${rows.size()} variants"
+            def p = rows.collect { it[7] }.findAll { it != 'NA' }.collect { it as double }
+            assert p.size() > rows.size() * 0.9 && p.every { it >= 0 && it <= 1 }
+            assert rows.every { (it[9] as int) > 0 }
+        }
+    }
+
     test("fails without ref_prevalence in (0, 0.5)") {
         tag "core"
         config "./test_profile.config"

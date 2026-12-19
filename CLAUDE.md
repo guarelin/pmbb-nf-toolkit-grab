@@ -12,7 +12,10 @@
 - Tests: `nf-test test --tag core` (needs the image: `docker build -t pennbiobank/grab:0.1.0 docker/`)
 
 ## Pipeline notes
-- One entry point, `main.nf`; `--analysis` picks the GRAB method (only `wtcoxg` so far; `spagrm`, `spacox` planned).
+- One entry point, `main.nf`; `--analysis` picks the GRAB method: `wtcoxg` (modules/wtcoxg), `spagrm`
+  (modules/spagrm: Cox martingale residuals once, `SPAGRM.NullModel` once, saved as .rds, `GRAB.Marker` per
+  chromosome); `spacox` planned. Shared processes (example staging, sparse GRM, pairwise IBD, GWAS-SSF merge) are in
+  modules/common. GRAB's PLINK arguments for GRM/IBD functions take the prefix without extension.
 - WtCoxG runs per chromosome (`wtcoxg_chr`): null model + `GRAB.Marker` on that chromosome's PLINK file, because the
   batch-effect step (internal vs external allele frequencies) uses that file's markers. `grab_to_ssf.R` joins the
   outputs to the .bim files and writes GWAS-SSF (effect allele = .bim A1 = ALT under GRAB's alt-first PLINK order).

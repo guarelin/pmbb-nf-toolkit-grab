@@ -1,44 +1,9 @@
 /*
- * WtCoxG processes. Every process has one resource label and a stub block (toolkit contract).
+ * WtCoxG: weighted Cox regression for ascertained time-to-event GWAS, sparse GRM, external allele frequencies.
+ * Every process has one resource label and a stub block (toolkit contract).
  */
 
-process stage_grab_example {
-    label 'process_single'
-    output:
-        path 'example_pheno.txt', emit: pheno
-        path 'example_geno1.{bed,bim,fam}', emit: geno
-        path 'example_sparseGRM.txt', emit: sparse_grm
-        path 'example_refaf.txt', emit: ref_af
-    script:
-        """
-        grab_stage_example.R
-        """
-    stub:
-        """
-        touch example_pheno.txt example_geno1.bed example_geno1.bim example_geno1.fam example_sparseGRM.txt example_refaf.txt
-        """
-}
-
-process make_sparse_grm {
-    label 'process_high'
-    publishDir "${params.outdir}/Sparse_GRM/", mode: params.publish_dir_mode
-    input:
-        path(plink)          // [bed, bim, fam]
-    output:
-        path 'SparseGRM.txt', emit: grm
-        path 'sparse_grm.log', emit: log
-    script:
-        def prefix = plink.find { it.name.endsWith('.bed') }.name.replaceAll(/\.bed$/, '')
-        """
-        grab_sparse_grm.R --plink ${prefix} --n-parts ${params.grm_n_parts} --min-maf ${params.grm_min_maf} \\
-            --max-missing ${params.grm_max_missing} --cutoff ${params.grm_relatedness_cutoff} \\
-            --threads ${task.cpus} --out SparseGRM.txt > sparse_grm.log 2>&1
-        """
-    stub:
-        """
-        printf 'ID1 ID2 Value\\n' > SparseGRM.txt; touch sparse_grm.log
-        """
-}
+include { merge_to_ssf } from '../common/main.nf'
 
 process wtcoxg_chr {
     label 'process_medium'
@@ -68,32 +33,6 @@ process wtcoxg_chr {
         """
 }
 
-process merge_to_ssf {
-    label 'process_low'
-    publishDir "${params.outdir}/${params.cohort_name}/Sumstats/", mode: params.publish_dir_mode
-    input:
-        val(units)            // list of [chr, grab.txt, n.txt, bim]
-        path(files)           // the same files, staged
-    output:
-        path "${params.cohort_name}.wtcoxg.sumstats.tsv.gz", emit: sumstats
-        path "${params.cohort_name}.wtcoxg.tophits.tsv", emit: tophits
-        path "${params.cohort_name}.merge.log", emit: log
-    script:
-        def res  = units.collect { it[1].name }.join(',')
-        def ns   = units.collect { it[2].name }.join(',')
-        def bims = units.collect { it[3].name }.join(',')
-        """
-        grab_to_ssf.R --results ${res} --bims ${bims} --ns ${ns} --p-cutoff ${params.p_cutoff_summarize} \\
-            --out ${params.cohort_name} > ${params.cohort_name}.merge.log 2>&1
-        """
-    stub:
-        """
-        printf 'chromosome\\tbase_pair_location\\teffect_allele\\tother_allele\\tbeta\\tstandard_error\\teffect_allele_frequency\\tp_value\\tvariant_id\\tn\\n' \\
-            | gzip > ${params.cohort_name}.wtcoxg.sumstats.tsv.gz
-        touch ${params.cohort_name}.wtcoxg.tophits.tsv ${params.cohort_name}.merge.log
-        """
-}
-
 workflow WTCOXG {
     take:
         pheno        // value channel: phenotype file
@@ -102,7 +41,7 @@ workflow WTCOXG {
     main:
         wtcoxg_chr(geno_units, pheno, sparse_grm)
         collected = wtcoxg_chr.out.result.toList()
-        merge_to_ssf(collected, collected.map { l -> l.collect { [it[1], it[2], it[3]] }.flatten() })
+        merge_to_ssf('wtcoxg', collected, collected.map { l -> l.collect { [it[1], it[2], it[3]] }.flatten() })
     emit:
         sumstats = merge_to_ssf.out.sumstats
         tophits  = merge_to_ssf.out.tophits

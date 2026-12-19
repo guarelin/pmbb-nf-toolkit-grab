@@ -13,7 +13,7 @@ opt <- parse_args(OptionParser(option_list = list(
 )))
 cat("GRAB", as.character(packageVersion("GRAB")), "\n")
 tmp <- file.path(getwd(), "grm_tmp"); dir.create(tmp, showWarnings = FALSE)
-plink <- paste0(opt$plink, ".bed")
+plink <- opt$plink    # GRAB's GRM functions take the PLINK prefix without extension
 nf_t <- names(formals(getTempFilesFullGRM)); nf_s <- names(formals(getSparseGRM))
 common <- list(PlinkFile = plink, nPartsGRM = opt$n_parts, tempDir = tmp, minMafGRM = opt$min_maf,
                maxMissingGRM = opt$max_missing)

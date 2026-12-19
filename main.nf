@@ -11,23 +11,30 @@
 nextflow.enable.dsl = 2
 
 include { validateParameters } from 'plugin/nf-schema'
-include { stage_grab_example; make_sparse_grm; WTCOXG } from './modules/wtcoxg/main.nf'
+include { stage_grab_example; make_sparse_grm; make_pairwise_ibd } from './modules/common/main.nf'
+include { WTCOXG } from './modules/wtcoxg/main.nf'
+include { SPAGRM } from './modules/spagrm/main.nf'
 
 def isSet(v) {
     !(v == null || v == '' || ((v instanceof Collection || v instanceof Map) && v.isEmpty()))
 }
 
 def checkRequired() {
+    def wtcoxg = params.analysis == 'wtcoxg'
     def missing = []
     if (!params.use_grab_example) {
-        missing += ['data_csv', 'time_col', 'event_col', 'geno_prefix', 'ref_af_file'].findAll { !isSet(params[it]) }
+        missing += ['data_csv', 'time_col', 'event_col', 'geno_prefix'].findAll { !isSet(params[it]) }
+        if (wtcoxg && !isSet(params.ref_af_file)) missing << 'ref_af_file'
         if (!isSet(params.sparse_grm) && !isSet(params.grm_plink_prefix)) {
             missing << 'sparse_grm (or grm_plink_prefix to build one)'
         }
+        if (!wtcoxg && !isSet(params.pairwise_ibd) && !isSet(params.grm_plink_prefix)) {
+            missing << 'pairwise_ibd (or grm_plink_prefix to compute it)'
+        }
     }
-    if (!isSet(params.ref_prevalence)) missing << 'ref_prevalence'
+    if (wtcoxg && !isSet(params.ref_prevalence)) missing << 'ref_prevalence'
     if (missing) error "--analysis ${params.analysis} needs: ${missing.collect { '--' + it }.join(', ')}"
-    if (!(params.ref_prevalence > 0 && params.ref_prevalence < 0.5)) {
+    if (wtcoxg && !(params.ref_prevalence > 0 && params.ref_prevalence < 0.5)) {
         error "--ref_prevalence must be in (0, 0.5) for WtCoxG (population prevalence of the event). Got ${params.ref_prevalence}."
     }
 }
@@ -35,33 +42,48 @@ def checkRequired() {
 workflow {
     validateParameters()
     checkRequired()
+    def wtcoxg = params.analysis == 'wtcoxg'
 
     if (params.use_grab_example) {
         // -profile test: GRAB's bundled simulated data, staged from inside the image
         stage_grab_example()
-        pheno      = stage_grab_example.out.pheno        // a process with no inputs emits value channels
-        sparse_grm = stage_grab_example.out.sparse_grm
-        geno_units = stage_grab_example.out.geno.combine(stage_grab_example.out.ref_af)
-            .map { files -> def l = files as List; new Tuple('1', l[0..2], l[3]) }
+        pheno        = stage_grab_example.out.pheno        // a process with no inputs emits value channels
+        sparse_grm   = stage_grab_example.out.sparse_grm
+        pairwise_ibd = stage_grab_example.out.pairwise_ibd
+        if (wtcoxg) {
+            geno_units = stage_grab_example.out.geno.combine(stage_grab_example.out.ref_af)
+                .map { files -> def l = files as List; new Tuple('1', l[0..2], l[3]) }
+        } else {
+            geno_units = stage_grab_example.out.geno.map { files -> new Tuple('1', files as List) }
+        }
     } else {
         pheno = Channel.value(file(params.data_csv))
-        // <geno_prefix><chr>.{bed,bim,fam}; ref_af_file may contain {chr}
+        // <geno_prefix><chr>.{bed,bim,fam}; for WtCoxG plus ref_af_file, which may contain {chr}
         geno_units = Channel.fromList(params.chromosome_list.collect { it.toString() }).map { chr ->
-            new Tuple(chr,
-                      ['.bed', '.bim', '.fam'].collect { ext -> file("${params.geno_prefix}${chr}${ext}") },
-                      file(params.ref_af_file.toString().replace('{chr}', chr)))
+            def geno = ['.bed', '.bim', '.fam'].collect { ext -> file("${params.geno_prefix}${chr}${ext}") }
+            wtcoxg ? new Tuple(chr, geno, file(params.ref_af_file.toString().replace('{chr}', chr))) : new Tuple(chr, geno)
         }
+        grm_plink = isSet(params.grm_plink_prefix) ? ['.bed', '.bim', '.fam'].collect { ext -> file("${params.grm_plink_prefix}${ext}") } : null
         if (isSet(params.sparse_grm)) {
             sparse_grm = Channel.value(file(params.sparse_grm))
         } else {
-            make_sparse_grm(['.bed', '.bim', '.fam'].collect { ext -> file("${params.grm_plink_prefix}${ext}") })
+            make_sparse_grm(grm_plink)
             sparse_grm = make_sparse_grm.out.grm
+        }
+        if (!wtcoxg) {
+            if (isSet(params.pairwise_ibd)) {
+                pairwise_ibd = Channel.value(file(params.pairwise_ibd))
+            } else {
+                make_pairwise_ibd(grm_plink, sparse_grm)
+                pairwise_ibd = make_pairwise_ibd.out.ibd
+            }
         }
     }
 
     switch (params.analysis) {
         case 'wtcoxg': WTCOXG(pheno, geno_units, sparse_grm); break
-        default: error "Unknown --analysis '${params.analysis}' (available: wtcoxg)"
+        case 'spagrm': SPAGRM(pheno, geno_units, sparse_grm, pairwise_ibd); break
+        default: error "Unknown --analysis '${params.analysis}' (available: wtcoxg, spagrm)"
     }
 }
 
