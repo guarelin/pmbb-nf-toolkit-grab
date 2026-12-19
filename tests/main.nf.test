@@ -1,0 +1,43 @@
+// GRAB pipeline tests. The core test runs WtCoxG on GRAB's own simulated example data, staged from inside the
+// image (-profile test), so it needs no downloads.
+nextflow_pipeline {
+    name "grab end to end"
+    script "../main.nf"
+
+    test("core: wtcoxg on GRAB's example data") {
+        tag "core"
+        config "./test_profile.config"
+        when { params { outdir = "$outputDir" } }
+        then {
+            assert workflow.success
+            def m = new groovy.json.JsonSlurper().parse(file("$outputDir/manifest.json"))
+            assert m.io_standard == 'v0'
+            assert m.outputs.any { it.format == 'gwas-ssf' }
+            def ss = path("$outputDir/ALL/Sumstats/ALL.wtcoxg.sumstats.tsv.gz").linesGzip
+            def header = ss[0].split('\t') as List
+            assert header.take(10) == ['chromosome', 'base_pair_location', 'effect_allele', 'other_allele', 'beta',
+                                       'standard_error', 'effect_allele_frequency', 'p_value', 'variant_id', 'n']
+            assert ss.size() > 100 : "only ${ss.size() - 1} variants"
+            assert ['p_value_ext', 'p_value_noext', 'p_value_batch', 'effect_allele_frequency_ref'].every { it in header }
+            def rows = ss.drop(1).collect { it.split('\t') as List }
+            // p_value falls back to the internal-only test where external AFs are rejected, so it is never NA
+            def p = rows.collect { it[7] }
+            assert p.every { it != 'NA' } && p.collect { it as double }.every { it >= 0 && it <= 1 }
+            // effect_allele_frequency is the internal frequency, not the reference one
+            def iref = header.indexOf('effect_allele_frequency_ref')
+            assert rows.any { it[6] != it[iref] }
+            assert ss.drop(1).collect { it.split('\t')[9] as int }.every { it > 0 }
+        }
+    }
+
+    test("fails without ref_prevalence in (0, 0.5)") {
+        tag "core"
+        config "./test_profile.config"
+        when { params { outdir = "$outputDir"; ref_prevalence = 0.8 } }
+        then {
+            assert workflow.failed
+            def msg = 'must be in (0, 0.5)'
+            assert (workflow.stdout + workflow.stderr).join('\n').contains(msg) || path("$launchDir/.nextflow.log").text.contains(msg)
+        }
+    }
+}

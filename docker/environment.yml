@@ -1,0 +1,32 @@
+# R, the compilers GRAB itself needs to build from CRAN, PLINK 1.9 and GCTA (GRAB's sparse GRM calls gcta64).
+channels: [conda-forge, bioconda]
+dependencies:
+  - r-base=4.4
+  - r-data.table
+  - r-survival
+  - r-optparse
+  - r-matrix
+  - r-rcpp
+  - r-rcpparmadillo
+  - r-remotes
+  # GRAB dependencies that fail to compile from CRAN source in this image (nloptr needs NLopt/cmake, RcppParallel
+  # needs TBB), plus the heavier ones, as conda-forge binaries: faster builds and no compile failures
+  - r-lme4
+  - r-nloptr
+  - r-rcppparallel
+  - r-dplyr
+  - r-tidyr
+  - r-dbplyr
+  - r-mvtnorm
+  - r-ordinal
+  - r-rsqlite
+  - r-bh
+  - r-igraph         # compiling igraph from source takes many minutes under amd64 emulation
+  # headers + libraries GRAB's own C++ links against (its BGEN reader includes zlib.h; zstd for BGEN 1.3)
+  - zlib
+  - zstd
+  - compilers
+  - make
+  - plink            # 1.9; pin to the version the first build resolves (smoke.sh prints it)
+  - gcta
+  - procps-ng
