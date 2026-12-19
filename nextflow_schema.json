@@ -113,7 +113,7 @@
         },
         "grm_plink_prefix": {
           "type": "string",
-          "description": "PLINK 1 prefix (one genome-wide file, e.g. LD-pruned markers) to build the sparse GRM from, when sparse_grm is not given."
+          "description": "PLINK 1 prefix (one genome-wide file of good markers) to build the sparse GRM / pairwise IBD from. If neither this nor a sparse GRM is given, the marker set is built from the genotype files (QC + LD pruning per chromosome, then merged)."
         },
         "grm_n_parts": {
           "type": "integer",
@@ -134,6 +134,16 @@
           "type": "number",
           "description": "Kinship below this is set to 0 in the sparse GRM.",
           "default": 0.05
+        },
+        "grm_hwe": {
+          "type": "number",
+          "description": "HWE p-value threshold for GRM markers when the marker set is built from the genotype files.",
+          "default": 1e-6
+        },
+        "grm_prune": {
+          "type": "string",
+          "description": "PLINK --indep-pairwise arguments (window, step, r2) for GRM markers built from the genotype files.",
+          "default": "50 5 0.2"
         },
         "pairwise_ibd": {
           "type": "string",
@@ -201,6 +211,11 @@
         "use_grab_example": {
           "type": "boolean",
           "description": "Run on GRAB's bundled simulated example data (set by -profile test).",
+          "default": false
+        },
+        "example_build_grm": {
+          "type": "boolean",
+          "description": "With use_grab_example: build the marker set, sparse GRM and pairwise IBD from the example genotypes instead of using GRAB's bundled files (tests the build path).",
           "default": false
         }
       }

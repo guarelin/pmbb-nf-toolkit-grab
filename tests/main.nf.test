@@ -50,6 +50,21 @@ nextflow_pipeline {
         }
     }
 
+    test("spagrm with relatedness built from the genotypes (marker QC/pruning, GRAB/GCTA sparse GRM, pairwise IBD)") {
+        tag "grm_build"
+        config "./test_profile.config"
+        when { params { outdir = "$outputDir"; analysis = 'spagrm'; example_build_grm = true; grm_n_parts = 2 } }
+        then {
+            assert workflow.success
+            def grm = path("$outputDir/Sparse_GRM/SparseGRM.txt").readLines()
+            assert grm[0].split(/\s+/) as List == ['ID1', 'ID2', 'Value']
+            assert grm.size() > 1000 : 'expected at least the diagonal of 1,000 samples'
+            assert path("$outputDir/Sparse_GRM/PairwiseIBD.txt").exists()
+            assert path("$outputDir/Sparse_GRM/grm_markers.summary.txt").text.contains('samples: 1000')
+            assert path("$outputDir/ALL/Sumstats/ALL.spagrm.sumstats.tsv.gz").exists()
+        }
+    }
+
     test("fails without ref_prevalence in (0, 0.5)") {
         tag "core"
         config "./test_profile.config"

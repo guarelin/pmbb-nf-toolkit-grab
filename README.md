@@ -14,8 +14,13 @@ GRAB-family genome-wide association tests as a Nextflow pipeline, following the 
 - `--data_csv`: one row per participant with `--id_col`, `--time_col`, `--event_col` (1 = event, 0 = censored) and
   `--covariates` (numeric; code categorical covariates as 0/1 columns).
 - `--geno_prefix`: chromosome-separated PLINK 1 files, `<prefix><chr>.bed/.bim/.fam`, for `--chromosome_list`.
-- Relatedness: `--sparse_grm` (GRAB format), or `--grm_plink_prefix` (one genome-wide PLINK set of good markers) to
-  build it with GRAB/GCTA.
+- Relatedness, from most to least prepared (all optional):
+  - `--sparse_grm`: a GRAB sparse GRM (e.g. `Sparse_GRM/SparseGRM.txt` from an earlier run);
+  - `--grm_plink_prefix`: one genome-wide PLINK set of good markers; the sparse GRM (GRAB → GCTA) and, for SPAGRM,
+    the pairwise IBD are built from it;
+  - nothing: the marker set is built from the genotype files (QC with `--grm_min_maf`, `--grm_max_missing`,
+    `--grm_hwe`, LD pruning with `--grm_prune`, per chromosome, then merged), then as above.
+  Everything built is published to `Sparse_GRM/` for reuse in later runs.
 - `--ref_af_file`: reference allele frequencies, columns `CHROM POS ID REF ALT AF_ref AN_ref`, same genome build;
   `{chr}` in the path is replaced by the chromosome.
 - `--ref_prevalence`: population prevalence of the event, in (0, 0.5).

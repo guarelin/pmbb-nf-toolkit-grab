@@ -63,6 +63,108 @@ process make_pairwise_ibd {
         """
 }
 
+/*
+ * GRM marker set from the chromosome-separated genotype files, when no genome-wide PLINK set is given: QC and LD
+ * pruning per chromosome (PLINK 1.9), then a merge of the pruned markers only (as saige-family's step1_from_step2).
+ */
+process qc_prune_for_grm {
+    label 'process_low'
+    tag "${chr}"
+    input:
+        tuple val(chr), path(geno)          // [bed, bim, fam]
+    output:
+        path "grm_part.${chr}.{bed,bim,fam}", optional: true, emit: plink
+        path "grm_part.${chr}.log", emit: log
+    script:
+        def prefix = geno.find { it.name.endsWith('.bed') }.name.replaceAll(/\.bed$/, '')
+        """
+        set -uo pipefail
+        plink --bfile ${prefix} --allow-no-sex --autosome --snps-only just-acgt \\
+            --maf ${params.grm_min_maf} --geno ${params.grm_max_missing} --hwe ${params.grm_hwe} \\
+            --indep-pairwise ${params.grm_prune} --out prune > /dev/null
+        rc=\$?
+        if [ \$rc -ne 0 ] && grep -qi 'no variants remaining' prune.log; then
+            echo "chr=${chr} markers_kept=0" > grm_part.${chr}.log; exit 0
+        elif [ \$rc -ne 0 ]; then cat prune.log >&2; exit \$rc; fi
+        n=\$(wc -l < prune.prune.in)
+        [ "\$n" -gt 0 ] && plink --bfile ${prefix} --allow-no-sex --extract prune.prune.in --make-bed --out grm_part.${chr} > /dev/null
+        echo "chr=${chr} markers_kept=\$n" > grm_part.${chr}.log
+        """
+    stub:
+        """
+        touch grm_part.${chr}.bed grm_part.${chr}.bim grm_part.${chr}.fam
+        echo "chr=${chr} markers_kept=0 (stub)" > grm_part.${chr}.log
+        """
+}
+
+process merge_grm_parts {
+    label 'process_medium'
+    publishDir "${params.outdir}/Sparse_GRM/", mode: params.publish_dir_mode, pattern: '*.{bim,txt}'
+    input:
+        path(parts)
+    output:
+        path 'grm_markers.{bed,bim,fam}', emit: plink
+        path 'grm_markers.summary.txt', emit: summary
+    script:
+        """
+        set -euo pipefail
+        ls grm_part.*.bed | sed 's/\\.bed\$//' | sort -V > parts.txt
+        first=\$(head -n 1 parts.txt)
+        if [ "\$(wc -l < parts.txt)" -eq 1 ]; then
+            for e in bed bim fam; do cp "\$first.\$e" "grm_markers.\$e"; done
+        else
+            tail -n +2 parts.txt > merge_list.txt
+            plink --bfile "\$first" --merge-list merge_list.txt --allow-no-sex --make-bed --out grm_markers > /dev/null
+        fi
+        echo "GRM markers: \$(wc -l < grm_markers.bim); samples: \$(wc -l < grm_markers.fam)" | tee grm_markers.summary.txt
+        """
+    stub:
+        """
+        touch grm_markers.bed grm_markers.bim grm_markers.fam; echo stub > grm_markers.summary.txt
+        """
+}
+
+/*
+ * Relatedness inputs for every method. Sparse GRM: --sparse_grm (GRAB format), or built on the fly with GRAB/GCTA from
+ * a marker set. Marker set: --grm_plink_prefix, or built from the genotype files. Pairwise IBD (SPAGRM only):
+ * --pairwise_ibd, or computed from the marker set.
+ */
+workflow GRM_SETUP {
+    take:
+        geno_units    // [chr, [bed, bim, fam]]: used only if a marker set has to be built
+        need_ibd      // boolean
+    main:
+        def need_markers = !params.sparse_grm || (need_ibd && !params.pairwise_ibd)
+        grm_plink = Channel.empty()
+        if (need_markers) {
+            if (params.grm_plink_prefix) {
+                grm_plink = Channel.value(['.bed', '.bim', '.fam'].collect { ext -> file("${params.grm_plink_prefix}${ext}") })
+            } else {
+                qc_prune_for_grm(geno_units)
+                merge_grm_parts(qc_prune_for_grm.out.plink.flatten().collect())
+                grm_plink = merge_grm_parts.out.plink
+            }
+        }
+        if (params.sparse_grm) {
+            sparse_grm = Channel.value(file(params.sparse_grm))
+        } else {
+            make_sparse_grm(grm_plink)
+            sparse_grm = make_sparse_grm.out.grm
+        }
+        pairwise_ibd = Channel.empty()
+        if (need_ibd) {
+            if (params.pairwise_ibd) {
+                pairwise_ibd = Channel.value(file(params.pairwise_ibd))
+            } else {
+                make_pairwise_ibd(grm_plink, sparse_grm)
+                pairwise_ibd = make_pairwise_ibd.out.ibd
+            }
+        }
+    emit:
+        sparse_grm
+        pairwise_ibd
+}
+
 process merge_to_ssf {
     label 'process_low'
     publishDir "${params.outdir}/${params.cohort_name}/Sumstats/", mode: params.publish_dir_mode
