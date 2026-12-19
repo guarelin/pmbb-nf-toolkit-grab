@@ -44,6 +44,7 @@ nextflow_pipeline {
                                        'standard_error', 'effect_allele_frequency', 'p_value', 'variant_id', 'n']
             def rows = ss.drop(1).collect { it.split('\t') as List }
             assert rows.size() > 100 : "only ${rows.size()} variants"
+            assert !ss[1].contains('"') : 'sumstats must be unquoted TSV'
             def p = rows.collect { it[7] }.findAll { it != 'NA' }.collect { it as double }
             assert p.size() > rows.size() * 0.9 && p.every { it >= 0 && it <= 1 }
             assert rows.every { (it[9] as int) > 0 }

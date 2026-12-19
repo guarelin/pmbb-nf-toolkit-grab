@@ -79,8 +79,10 @@ if (opt$method == "wtcoxg") {
   if (!is.na(z)) ssf[, z_score := as.numeric(out[[z]])]
 }
 ssf <- ssf[order(suppressWarnings(as.integer(chromosome)), base_pair_location)]
-fwrite(ssf, sprintf("%s.%s.sumstats.tsv.gz", opt$out, opt$method), sep = "\t", na = "NA")
-fwrite(ssf[p_value <= opt$p_cutoff][order(p_value)], sprintf("%s.%s.tophits.tsv", opt$out, opt$method), sep = "\t", na = "NA")
+# quote = FALSE: GWAS-SSF is plain TSV (fwrite otherwise quoted every character field on real data)
+fwrite(ssf, sprintf("%s.%s.sumstats.tsv.gz", opt$out, opt$method), sep = "\t", na = "NA", quote = FALSE)
+fwrite(ssf[p_value <= opt$p_cutoff][order(p_value)], sprintf("%s.%s.tophits.tsv", opt$out, opt$method),
+       sep = "\t", na = "NA", quote = FALSE)
 lam <- qchisq(median(ssf$p_value, na.rm = TRUE), 1, lower.tail = FALSE) / qchisq(0.5, 1)
 cat(sprintf("variants: %d; lambda: %.3f; min p: %.3g; p<5e-8: %d\n", nrow(ssf), lam,
             min(ssf$p_value, na.rm = TRUE), sum(ssf$p_value < 5e-8, na.rm = TRUE)))
